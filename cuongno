@@ -1,0 +1,242 @@
+-- 👑 Script đa năng: FPS + AntiAFK + Time UI + SaveState + Toggle Menu 👑
+-- by cuongvip & GPT-5
+
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
+local HttpService = game:GetService("HttpService")
+
+local lp = Players.LocalPlayer
+local gui = Instance.new("ScreenGui")
+gui.Name = "👑UtilityMenu"
+gui.ResetOnSpawn = false
+gui.Parent = lp:WaitForChild("PlayerGui")
+
+-- ====== SAVE STATE ======
+local SAVE_FILE = "👑menu_save.json"
+
+local function canSave()
+	return writefile and readfile
+end
+
+local function saveState(tbl)
+	local data = HttpService:JSONEncode(tbl)
+	if canSave() then
+		writefile(SAVE_FILE, data)
+	end
+end
+
+local function loadState()
+	if canSave() and isfile and isfile(SAVE_FILE) then
+		local ok, data = pcall(readfile, SAVE_FILE)
+		if ok then
+			return HttpService:JSONDecode(data)
+		end
+	end
+	return nil
+end
+
+-- ====== MENU TOGGLE BUTTON ======
+local toggle = Instance.new("TextButton")
+toggle.Parent = gui
+toggle.Text = "👑 Menu"
+toggle.Size = UDim2.new(0, 120, 0, 35)
+toggle.Position = UDim2.new(0, 10, 0, 10)
+toggle.BackgroundColor3 = Color3.fromRGB(40, 40, 40)
+toggle.TextColor3 = Color3.fromRGB(255, 255, 255)
+toggle.TextSize = 15
+toggle.BorderSizePixel = 0
+Instance.new("UICorner", toggle)
+
+-- ====== MAIN MENU ======
+local main = Instance.new("Frame")
+main.Parent = gui
+main.Size = UDim2.new(0, 240, 0, 150)
+main.Position = UDim2.new(0, 10, 0, 55)
+main.BackgroundColor3 = Color3.fromRGB(20, 20, 20)
+main.BorderSizePixel = 0
+Instance.new("UICorner", main)
+main.Visible = false
+
+local layout = Instance.new("UIListLayout", main)
+layout.Padding = UDim.new(0, 5)
+layout.FillDirection = Enum.FillDirection.Vertical
+layout.HorizontalAlignment = Enum.HorizontalAlignment.Center
+layout.VerticalAlignment = Enum.VerticalAlignment.Top
+
+local function makeButton(name)
+	local btn = Instance.new("TextButton")
+	btn.Size = UDim2.new(0, 200, 0, 30)
+	btn.Text = name
+	btn.BackgroundColor3 = Color3.fromRGB(50, 50, 50)
+	btn.TextColor3 = Color3.fromRGB(255, 255, 255)
+	btn.TextSize = 14
+	btn.BorderSizePixel = 0
+	Instance.new("UICorner", btn)
+	btn.Parent = main
+	return btn
+end
+
+-- ====== FPS COUNTER ======
+local fpsLabel = Instance.new("TextLabel")
+fpsLabel.Size = UDim2.new(0, 200, 0, 30)
+fpsLabel.Text = "FPS: ..."
+fpsLabel.BackgroundColor3 = Color3.fromRGB(35, 35, 35)
+fpsLabel.TextColor3 = Color3.fromRGB(200, 255, 200)
+fpsLabel.TextSize = 14
+fpsLabel.BorderSizePixel = 0
+Instance.new("UICorner", fpsLabel)
+fpsLabel.Parent = main
+
+-- FPS update
+local last, frames, total = tick(), 0, 0
+RunService.RenderStepped:Connect(function()
+	local now = tick()
+	local dt = now - last
+	last = now
+	frames += 1
+	total += dt
+	if total >= 1 then
+		fpsLabel.Text = "FPS: " .. math.floor(frames / total)
+		frames, total = 0, 0
+	end
+end)
+
+-- ====== ANTI AFK ======
+local antiBtn = makeButton("Anti-AFK: OFF")
+local anti = false
+local loop
+
+antiBtn.MouseButton1Click:Connect(function()
+	anti = not anti
+	antiBtn.Text = "Anti-AFK: " .. (anti and "ON ✅" or "OFF ❌")
+	if anti then
+		loop = task.spawn(function()
+			while anti do
+				game:GetService("VirtualUser"):Button2Down(Vector2.new(0, 0))
+				task.wait(0.1)
+				game:GetService("VirtualUser"):Button2Up(Vector2.new(0, 0))
+				task.wait(60)
+			end
+		end)
+	else
+		task.cancel(loop)
+	end
+end)
+
+-- ====== TIME UI (DRAGGABLE) ======
+local timeFrame = Instance.new("Frame")
+timeFrame.Size = UDim2.new(0, 140, 0, 40)
+timeFrame.Position = UDim2.new(0.5, -70, 0, 10)
+timeFrame.BackgroundColor3 = Color3.fromRGB(25, 25, 25)
+timeFrame.Parent = gui
+Instance.new("UICorner", timeFrame)
+
+local timeLabel = Instance.new("TextLabel")
+timeLabel.Parent = timeFrame
+timeLabel.Size = UDim2.new(1, 0, 1, 0)
+timeLabel.TextColor3 = Color3.fromRGB(255, 255, 150)
+timeLabel.TextSize = 16
+timeLabel.BackgroundTransparency = 1
+
+task.spawn(function()
+	while true do
+		local t = os.date("*t")
+		timeLabel.Text = string.format("⌚ %02d:%02d:%02d", t.hour, t.min, t.sec)
+		task.wait(1)
+	end
+end)
+
+-- ====== DRAG SYSTEM ======
+local function dragify(frame)
+	local drag, start, pos
+	frame.InputBegan:Connect(function(i)
+		if i.UserInputType == Enum.UserInputType.MouseButton1 then
+			drag = true
+			start = i.Position
+			pos = frame.Position
+			i.Changed:Connect(function()
+				if i.UserInputState == Enum.UserInputState.End then
+					drag = false
+				end
+			end)
+		end
+	end)
+	UserInputService.InputChanged:Connect(function(i)
+		if drag and i.UserInputType == Enum.UserInputType.MouseMovement then
+			local delta = i.Position - start
+			frame.Position = pos + UDim2.new(0, delta.X, 0, delta.Y)
+		end
+	end)
+end
+dragify(timeFrame)
+dragify(main)
+
+-- ====== SAVE / LOAD BUTTONS ======
+local saveBtn = makeButton("💾 Save State")
+local loadBtn = makeButton("📂 Load State")
+
+saveBtn.MouseButton1Click:Connect(function()
+	local state = {
+		anti = anti,
+		mainVisible = main.Visible,
+		mainPos = {x = main.Position.X.Offset, y = main.Position.Y.Offset},
+		timePos = {x = timeFrame.Position.X.Offset, y = timeFrame.Position.Y.Offset}
+	}
+	saveState(state)
+	saveBtn.Text = "✅ Saved!"
+	task.wait(1)
+	saveBtn.Text = "💾 Save State"
+end)
+
+loadBtn.MouseButton1Click:Connect(function()
+	local state = loadState()
+	if state then
+		main.Visible = state.mainVisible
+		if state.anti then antiBtn:Activate() end
+		if state.mainPos then
+			main.Position = UDim2.new(0, state.mainPos.x, 0, state.mainPos.y)
+		end
+		if state.timePos then
+			timeFrame.Position = UDim2.new(0, state.timePos.x, 0, state.timePos.y)
+		end
+		loadBtn.Text = "📂 Loaded!"
+	else
+		loadBtn.Text = "⚠️ No Save"
+	end
+	task.wait(1)
+	loadBtn.Text = "📂 Load State"
+end)
+
+-- ====== TOGGLE MENU ======
+toggle.MouseButton1Click:Connect(function()
+	main.Visible = not main.Visible
+	toggle.Text = main.Visible and "👑 Close" or "👑 Menu"
+end)
+
+-- ====== AUTO LOAD ======
+task.wait(0.5)
+local st = loadState()
+if st then
+	main.Visible = st.mainVisible
+	if st.mainPos then
+		main.Position = UDim2.new(0, st.mainPos.x, 0, st.mainPos.y)
+	end
+	if st.timePos then
+		timeFrame.Position = UDim2.new(0, st.timePos.x, 0, st.timePos.y)
+	end
+	if st.anti then
+		anti = true
+		antiBtn.Text = "Anti-AFK: ON ✅"
+		task.spawn(function()
+			while anti do
+				game:GetService("VirtualUser"):Button2Down(Vector2.new(0, 0))
+				task.wait(0.1)
+				game:GetService("VirtualUser"):Button2Up(Vector2.new(0, 0))
+				task.wait(60)
+			end
+		end)
+	end
+end
+
+print("👑 Menu Loaded! FPS + AntiAFK + TimeUI + SaveState Ready")
